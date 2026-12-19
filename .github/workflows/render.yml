@@ -1,0 +1,62 @@
+name: Render SPY HUB video from ZIP
+on:
+  workflow_dispatch:
+    inputs:
+      fps:
+        description: "FPS (60 = final, 30 = faster draft)"
+        default: "30"
+      test_seconds:
+        description: "Sirf itne seconds render karo (0 = poori video)"
+        default: "0"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -n1)
+          if [ -z "$ZIP" ]; then echo "Repo ke root mein koi .zip file nahi mili"; exit 1; fi
+          echo "Using $ZIP"
+          mkdir -p build
+          unzip -q "$ZIP" -d build
+          PKG=$(find build -name package.json -not -path '*/node_modules/*' | head -n1)
+          if [ -z "$PKG" ]; then echo "ZIP ke andar package.json nahi mili"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm install
+
+      - name: Install Chromium
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Validate project
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run validate
+
+      - name: Render video
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          ARGS="--fps ${{ github.event.inputs.fps }}"
+          if [ "${{ github.event.inputs.test_seconds }}" != "0" ]; then
+            ARGS="$ARGS --duration ${{ github.event.inputs.test_seconds }} --out output/test_clip.mp4"
+          fi
+          npm run render -- $ARGS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spy-hub-spring-video
+          path: |
+            ${{ env.PROJECT_DIR }}/output/*.mp4
