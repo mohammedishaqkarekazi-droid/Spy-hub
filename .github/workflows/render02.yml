@@ -1,76 +1,48 @@
-name: Render SPY HUB video from ZIP
+name: Render video
 on:
-  push:
-    paths:
-      - "*.zip"          # root mein koi bhi ZIP upload/update hote hi chalega
   workflow_dispatch:
-    inputs:
-      fps:
-        description: "FPS (30 = standard)"
-        default: "30"
-      test_seconds:
-        description: "Sirf itne seconds render karo (0 = poori video)"
-        default: "0"
-
-concurrency:
-  group: render-video
-  cancel-in-progress: true
-
+  push:
+    paths: ['*.zip', '.github/workflows/render.yml']
 jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-
-      - name: Find and extract ZIP
-        run: |
-          ZIP=$(git diff --name-only HEAD~1 HEAD -- '*.zip' 2>/dev/null | grep -v '/' | head -n1 || true)
-          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then ZIP=$(ls *.zip 2>/dev/null | head -n1); fi
-          if [ -z "$ZIP" ]; then echo "Repo ke root mein koi .zip nahi mili"; exit 1; fi
-          echo "Using ZIP: $ZIP"
-          mkdir -p build && unzip -q "$ZIP" -d build
-          PKG=$(find build -name package.json -not -path '*/node_modules/*' | head -n1)
-          if [ -z "$PKG" ]; then echo "ZIP ke andar package.json nahi mili"; exit 1; fi
-          echo "PROJECT_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
-
-      - name: Optional config override
-        run: |
-          if [ -f video_config.yml ]; then
-            cp video_config.yml "$PROJECT_DIR/config/video_config.yml"
-            echo "Using video_config.yml from repo root"
-          fi
-
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-
-      - name: Install dependencies
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: npm install
-
-      - name: Install Chromium
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: npx playwright install --with-deps chromium
-
-      - name: Validate project
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: npm run validate
-
-      - name: Render video
-        working-directory: ${{ env.PROJECT_DIR }}
+        with: { node-version: 20 }
+      - name: Unzip and install
         run: |
-          FPS="${{ github.event.inputs.fps }}"; FPS="${FPS:-30}"
-          TEST="${{ github.event.inputs.test_seconds }}"; TEST="${TEST:-0}"
-          ARGS="--fps $FPS"
-          if [ "$TEST" != "0" ]; then ARGS="$ARGS --duration $TEST --out output/test_clip.mp4"; fi
-          npm run render -- $ARGS
-
+          ZIP=$(git -c core.quotePath=false log --diff-filter=AM --name-only --pretty=format: -- '*.zip' | grep -m1 .)
+          unzip -o "$ZIP" -d proj
+          cd proj && npm install
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
+      - name: Render part
+        run: cd proj && node render.js ${{ matrix.part }} 6
       - uses: actions/upload-artifact@v4
         with:
-          name: spy-hub-video
-          path: ${{ env.PROJECT_DIR }}/output/*.mp4
+          name: part-${{ matrix.part }}
+          path: proj/part${{ matrix.part }}.mp4
+  join:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: part-*, merge-multiple: true, path: parts }
+      - name: Join and add narration
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          ZIP=$(git -c core.quotePath=false log --diff-filter=AM --name-only --pretty=format: -- '*.zip' | grep -m1 .)
+          unzip -o "$ZIP" narration.wav
+          for i in 0 1 2 3 4 5; do echo "file 'parts/part$i.mp4'"; done > list.txt
+          ffmpeg -f concat -safe 0 -i list.txt -i narration.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k SpyHub_Pure_Inductance.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: SpyHub_Pure_Inductance.mp4
