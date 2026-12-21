@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unzip and render
         run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
           unzip -o heart.zip -d proj && cd proj && npm install
           node render.js ${{ matrix.part }} 6
       - uses: actions/upload-artifact@v4
@@ -28,6 +29,8 @@ jobs:
       - name: Voice, sound and join
         run: |
           unzip -o heart.zip -d proj
+          sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
+          python3 -m venv venv && . venv/bin/activate
           pip install edge-tts numpy
           (cd proj && python3 audio.py)
           for i in 0 1 2 3 4 5; do echo "file 'parts/part$i.mp4'"; done > list.txt
