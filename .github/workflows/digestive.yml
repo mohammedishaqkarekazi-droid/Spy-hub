@@ -1,0 +1,39 @@
+name: Digestive video
+on:
+  workflow_dispatch:
+  push:
+    paths: ['digest.zip', '.github/workflows/digest.yml']
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and render
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
+          unzip -o digest.zip -d proj && cd proj && npm install
+          node render.js ${{ matrix.part }} 6
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.part }}", path: "proj/part${{ matrix.part }}.mp4" }
+  join:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: part-*, merge-multiple: true, path: parts }
+      - name: Voice, sound and join
+        run: |
+          unzip -o digest.zip -d proj
+          sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
+          python3 -m venv venv && . venv/bin/activate
+          pip install edge-tts numpy
+          (cd proj && python3 audio.py)
+          for i in 0 1 2 3 4 5; do echo "file 'parts/part$i.mp4'"; done > list.txt
+          ffmpeg -f concat -safe 0 -i list.txt -i proj/audio.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k SpyHub_Digestive_System.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: digestive-video, path: SpyHub_Digestive_System.mp4 }
