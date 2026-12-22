@@ -2,16 +2,20 @@ name: Digestive video
 on:
   workflow_dispatch:
   push:
-    paths: ['digest.zip', '.github/workflows/digest.yml']
+    paths: ['*.zip', '.github/workflows/digest.yml']
 jobs:
   voice:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: Make voice, sound and timing
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
-          unzip -o digest.zip -d proj
+          ZIP=$(ls | grep -i digest | grep -i '\.zip$' | head -1)
+          [ -z "$ZIP" ] && ZIP=$(git log --diff-filter=AM --name-only --pretty=format: -- '*.zip' | grep -m1 .)
+          echo "Using zip: $ZIP"; ls
+          unzip -o "$ZIP" -d proj
           python3 -m venv venv && . venv/bin/activate
           pip install edge-tts gTTS numpy
           cd proj && python3 audio.py
@@ -30,10 +34,14 @@ jobs:
         part: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: Prepare
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
-          unzip -o digest.zip -d proj
+          ZIP=$(ls | grep -i digest | grep -i '\.zip$' | head -1)
+          [ -z "$ZIP" ] && ZIP=$(git log --diff-filter=AM --name-only --pretty=format: -- '*.zip' | grep -m1 .)
+          echo "Using zip: $ZIP"; ls
+          unzip -o "$ZIP" -d proj
       - uses: actions/download-artifact@v4
         with: { name: audio, path: proj }
       - name: Render part
