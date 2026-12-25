@@ -1,0 +1,30 @@
+name: Render SPY HUB Video
+on:
+  workflow_dispatch:
+  push:
+    paths: ['spyhub-quantum.zip']
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unzip project
+        run: unzip -o spyhub-quantum.zip -d project
+      - name: Install tools
+        working-directory: project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Render MP4
+        working-directory: project
+        run: node render.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spyhub-quantum-mp4
+          path: project/out/*.mp4
