@@ -1,0 +1,24 @@
+name: Render SPY HUB video
+on:
+  workflow_dispatch:
+  push:
+    paths: ["spyhub*.zip"]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: unzip -o "$(ls spyhub*.zip | tail -n 1)" -d work
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: npm install && npx playwright install --with-deps chromium
+        working-directory: work
+      - run: node render.mjs
+        working-directory: work
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spyhub-video
+          path: work/spyhub.mp4
