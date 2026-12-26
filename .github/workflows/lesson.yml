@@ -1,0 +1,57 @@
+name: Render SPY HUB Video
+on:
+  workflow_dispatch:
+  push:
+    paths: ['**.zip']
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: unzip -o spyhub-atomic-structure.zip -d project
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        working-directory: project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-inter
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Render frames
+        working-directory: project
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: 6
+        run: node render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: project/out/*.mp4
+  join:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - name: Join parts and add narration
+        run: |
+          unzip -o spyhub-atomic-structure.zip -d project
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          for i in 0 1 2 3 4 5; do echo "file 'parts/part$i.mp4'"; done > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -i project/public/narration.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -t 88.85 -movflags +faststart spyhub-atomic-structure.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 spyhub-atomic-structure.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FINAL-MP4
+          path: spyhub-atomic-structure.mp4
