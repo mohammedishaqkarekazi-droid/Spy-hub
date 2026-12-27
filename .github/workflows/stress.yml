@@ -1,0 +1,35 @@
+name: Render SPY HUB Video
+on:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: "Sirf preview photos (fast test)"
+        type: boolean
+        default: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unzip project
+        run: unzip -o spyhub-stress-strain.zip -d project
+      - name: Install
+        working-directory: project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Render
+        working-directory: project
+        env:
+          PREVIEW: ${{ inputs.preview }}
+        run: node render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spyhub-video
+          path: project/out/
