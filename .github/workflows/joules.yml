@@ -1,0 +1,20 @@
+name: Render JT Video
+on: workflow_dispatch
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: if [ -f joule_thomson_project.zip ]; then unzip -o joule_thomson_project.zip; fi
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: node render.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joule-thomson-mp4
+          path: out/joule_thomson.mp4
