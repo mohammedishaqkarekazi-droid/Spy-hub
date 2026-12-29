@@ -1,0 +1,38 @@
+name: Render Ohm's Law MP4
+on: workflow_dispatch
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          unzip -o ohms-law-project.zip -d app
+          cd app && npm install && npx playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: cd app && PART=${{ matrix.part }} PARTS=10 node render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: app/parts/*.mp4
+  merge:
+    needs: frames
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o ohms-law-project.zip -d app && sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: app/parts
+          merge-multiple: true
+      - run: cd app && bash merge.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ohms-Law-MP4
+          path: app/Ohms_Law_spyhub.mp4
