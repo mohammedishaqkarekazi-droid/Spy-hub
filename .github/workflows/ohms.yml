@@ -2,7 +2,7 @@ name: Render Ohm's Law MP4
 on: workflow_dispatch
 jobs:
   frames:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       matrix:
@@ -22,7 +22,7 @@ jobs:
           path: app/parts/*.mp4
   merge:
     needs: frames
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o ohms-law-project.zip -d app && sudo apt-get update && sudo apt-get install -y ffmpeg
