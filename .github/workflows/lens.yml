@@ -1,0 +1,44 @@
+name: Render SPY HUB Lens Video
+on:
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Unzip and install
+        run: |
+          unzip -o spy-hub-lens.zip -d work
+          cd work
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Render frames
+        run: cd work && PART=${{ matrix.part }} PARTS=10 node render.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: work/part*.mp4
+  merge:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: part-*, path: parts, merge-multiple: true }
+      - name: Join and add voiceover
+        run: |
+          unzip -o spy-hub-lens.zip voice.wav
+          for f in $(ls parts/*.mp4 | sort); do echo "file '$f'" >> list.txt; done
+          ffmpeg -f concat -safe 0 -i list.txt -i voice.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k spy-hub-lens.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPY-HUB-LENS-MP4
+          path: spy-hub-lens.mp4
