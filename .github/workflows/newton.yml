@@ -1,0 +1,40 @@
+name: Render Newton Video
+on: workflow_dispatch
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q newton.zip -d app
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
+      - run: npm install
+        working-directory: app
+      - run: node render.js
+        working-directory: app
+        env: {PART: "${{ matrix.part }}", PARTS: "16"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: app/out/*.mp4
+  join:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q newton.zip -d app
+      - uses: actions/download-artifact@v4
+        with: {pattern: part-*, path: app/out, merge-multiple: true}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python3 mix.py
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Newton_SpyHub_MP4
+          path: app/Newton_SpyHub.mp4
