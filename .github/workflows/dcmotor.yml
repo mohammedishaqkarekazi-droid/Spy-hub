@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o dc_motor_project.zip
@@ -15,7 +15,7 @@ jobs:
         with: {name: preview-stills, path: out/}
   render:
     needs: preview
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       matrix: {part: [0,1,2,3,4,5,6,7]}
@@ -31,7 +31,7 @@ jobs:
         with: {name: "part-${{ matrix.part }}", path: out/*.mp4}
   merge:
     needs: render
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o dc_motor_project.zip
