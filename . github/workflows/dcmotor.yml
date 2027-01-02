@@ -1,0 +1,45 @@
+name: Render DC Motor Video
+on:
+  workflow_dispatch:
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o dc_motor_project.zip
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: npm install && npx playwright install --with-deps chromium
+      - run: PREVIEW=1 node render.mjs
+      - uses: actions/upload-artifact@v4
+        with: {name: preview-stills, path: out/}
+  render:
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      matrix: {part: [0,1,2,3,4,5,6,7]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o dc_motor_project.zip
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm install && npx playwright install --with-deps chromium
+      - run: PART=${{ matrix.part }}/8 node render.mjs
+      - uses: actions/upload-artifact@v4
+        with: {name: "part-${{ matrix.part }}", path: out/*.mp4}
+  merge:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o dc_motor_project.zip
+      - uses: actions/download-artifact@v4
+        with: {pattern: part-*, path: parts, merge-multiple: true}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: |
+          for i in 0 1 2 3 4 5 6 7; do echo "file 'parts/part$i.mp4'"; done > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -i voiceover.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -t 100.32 -movflags +faststart dc_motor_spyhub.mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: dc-motor-video, path: dc_motor_spyhub.mp4}
